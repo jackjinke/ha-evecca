@@ -8,7 +8,13 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_CODE, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -213,7 +219,8 @@ class EveccaConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "unknown"
                 else:
                     self._hw_id = hw_id
-                    self._username = ""
+                    if self._username is None:
+                        self._username = ""
                     return await self._async_after_login()
 
         return self.async_show_form(
@@ -263,12 +270,7 @@ class EveccaConfigFlow(ConfigFlow, domain=DOMAIN):
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
         """Start reauthentication for an existing entry."""
-        self._base_url = (
-            await async_discover_base_url(async_get_clientsession(self.hass))
-            or BASE_URL
-        )
-        self._username = str(entry_data.get(CONF_USERNAME, ""))
-        self._hw_id = str(entry_data.get(CONF_HW_ID, self._hw_id))
+        await self._async_init_from_entry(entry_data)
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -279,6 +281,36 @@ class EveccaConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reauth_confirm",
             menu_options=["password", "sms", "session"],
         )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Allow manual re-login for an existing entry."""
+        entry = self._get_reconfigure_entry()
+        await self._async_init_from_entry(entry.data)
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=["password", "sms", "session"],
+        )
+
+    async def _async_init_from_entry(self, entry_data: Mapping[str, Any]) -> None:
+        """Discover the API endpoint and seed login defaults from an existing entry."""
+        self._base_url = (
+            await async_discover_base_url(async_get_clientsession(self.hass))
+            or BASE_URL
+        )
+        self._username = str(entry_data.get(CONF_USERNAME, ""))
+        hw_id = str(entry_data.get(CONF_HW_ID, "")).strip()
+        if hw_id:
+            self._hw_id = hw_id
+
+    def _get_updating_entry(self) -> ConfigEntry[Any] | None:
+        """Return the config entry being updated by reauth or reconfigure."""
+        if self.source == SOURCE_REAUTH:
+            return self._get_reauth_entry()
+        if self.source == SOURCE_RECONFIGURE:
+            return self._get_reconfigure_entry()
+        return None
 
     async def _async_after_login(self) -> ConfigFlowResult:
         """Load families after a successful login."""
@@ -296,8 +328,7 @@ class EveccaConfigFlow(ConfigFlow, domain=DOMAIN):
         if not families:
             return self.async_abort(reason="no_families")
 
-        if self.source == SOURCE_REAUTH:
-            entry = self._get_reauth_entry()
+        if (entry := self._get_updating_entry()) is not None:
             family_id = entry.data[CONF_FAMILY_ID]
             family = next(
                 (item for item in families if item.family_id == family_id),
@@ -349,8 +380,7 @@ class EveccaConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_MQTT_TOPIC: family.mqtt.topic,
         }
 
-        if self.source == SOURCE_REAUTH:
-            entry = self._get_reauth_entry()
+        if (entry := self._get_updating_entry()) is not None:
             self._abort_if_unique_id_mismatch(reason="wrong_account")
             return self.async_update_reload_and_abort(
                 entry,

@@ -49,6 +49,14 @@
           "sms": "短信验证码登录",
           "session": "导入 App 会话"
         }
+      },
+      "reconfigure": {
+        "title": "重新登录易慧家",
+        "menu_options": {
+          "password": "密码登录",
+          "sms": "短信验证码登录",
+          "session": "导入 App 会话"
+        }
       }
     },
     "error": {
@@ -66,6 +74,7 @@
       "family_not_found": "已配置的家庭不存在",
       "no_families": "未找到易慧家家庭",
       "reauth_successful": "认证信息已更新",
+      "reconfigure_successful": "认证信息已更新",
       "unknown": "发生未知错误",
       "wrong_account": "登录账号与当前配置不一致"
     }

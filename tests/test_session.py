@@ -258,7 +258,8 @@ def test_concurrent_stale_rejections_share_one_refresh(same_token) -> None:
 
 
 @pytest.mark.parametrize(
-    ("code", "error_type"), [(99, EveccaAuthError), (503, EveccaApiError)]
+    ("code", "error_type"),
+    [(99, EveccaAuthError), (400, EveccaAuthError), (503, EveccaApiError)],
 )
 @pytest.mark.parametrize("trigger", ["explicit", "proactive", "rejection"])
 def test_failed_refresh_preserves_saved_and_active_session(

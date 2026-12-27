@@ -49,6 +49,14 @@
           "sms": "SMS code",
           "session": "Import app session"
         }
+      },
+      "reconfigure": {
+        "title": "Re-login to EVECCA",
+        "menu_options": {
+          "password": "Password",
+          "sms": "SMS code",
+          "session": "Import app session"
+        }
       }
     },
     "error": {
@@ -66,6 +74,7 @@
       "family_not_found": "The configured home no longer exists",
       "no_families": "No EVECCA homes were found",
       "reauth_successful": "Authentication updated",
+      "reconfigure_successful": "Authentication updated",
       "unknown": "Unexpected error",
       "wrong_account": "The login belongs to a different EVECCA account"
     }

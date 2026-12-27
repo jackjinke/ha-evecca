@@ -22,7 +22,17 @@ from .const import (
 from .models import EveccaDevice, EveccaErrorCatalog, EveccaFamily, EveccaSession
 
 _UNSET = object()
-_AUTH_ERROR_CODES = {99, 4008, 4014}
+_AUTH_ERROR_CODES = frozenset({99, 4008, 4014, 4101})
+_LOGIN_AUTH_ERROR_CODES = _AUTH_ERROR_CODES | {
+    400,
+    4002,
+    4003,
+    4004,
+    4005,
+    4007,
+    4011,
+    4012,
+}
 
 
 class EveccaError(Exception):
@@ -125,7 +135,11 @@ class EveccaApi:
             "OS": CLIENT_OS,
             "jgId": "",
         }
-        result = await self._post("/pwdLogin", payload)
+        result = await self._post(
+            "/pwdLogin",
+            payload,
+            auth_codes=_LOGIN_AUTH_ERROR_CODES,
+        )
         return EveccaSession.from_api(result)
 
     async def async_send_login_code(self, username: str, hw_id: str) -> None:
@@ -133,6 +147,7 @@ class EveccaApi:
         await self._post(
             "/sendCode",
             {"userName": username, "oper": 2, "hwId": hw_id},
+            auth_codes=_LOGIN_AUTH_ERROR_CODES,
         )
 
     async def async_code_login(
@@ -150,7 +165,11 @@ class EveccaApi:
             "OS": CLIENT_OS,
             "jgId": "",
         }
-        result = await self._post("/codeLogin", payload)
+        result = await self._post(
+            "/codeLogin",
+            payload,
+            auth_codes=_LOGIN_AUTH_ERROR_CODES,
+        )
         return EveccaSession.from_api(result)
 
     async def async_token_login(
@@ -171,6 +190,7 @@ class EveccaApi:
             payload,
             token=token,
             user_id=user_id,
+            auth_codes=_LOGIN_AUTH_ERROR_CODES,
         )
         return EveccaSession.from_api(result)
 
@@ -272,6 +292,7 @@ class EveccaApi:
         *,
         token: str | None = None,
         user_id: int | None = None,
+        auth_codes: frozenset[int] = _AUTH_ERROR_CODES,
     ) -> Any:
         """Post a JSON payload and return the API result."""
         headers = {
@@ -299,7 +320,7 @@ class EveccaApi:
             data = json.loads(body)
         except json.JSONDecodeError as err:
             raise EveccaApiError("EVECCA returned invalid JSON") from err
-        return self._result(data)
+        return self._result(data, auth_codes=auth_codes)
 
     def _authorization(self, token: str | None, user_id: int | None) -> str:
         """Build EVECCA's base64 JSON Authorization header."""
@@ -323,12 +344,16 @@ class EveccaApi:
         )
 
     @staticmethod
-    def _result(data: dict[str, Any]) -> Any:
+    def _result(
+        data: dict[str, Any],
+        *,
+        auth_codes: frozenset[int] = _AUTH_ERROR_CODES,
+    ) -> Any:
         """Return the result member or raise the API's domain error."""
         code = data.get("code")
         message = data.get("msg") or "EVECCA API error"
         if data.get("success") is True and code == 200:
             return data.get("result")
-        if code in _AUTH_ERROR_CODES:
+        if code in auth_codes:
             raise EveccaAuthError(message)
         raise EveccaApiError(message, code)

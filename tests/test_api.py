@@ -180,8 +180,54 @@ def test_token_failure_maps_to_auth_error() -> None:
         EveccaApi._result({"success": False, "code": 99, "msg": "Token失效"})
 
 
+def test_token_login_code_400_maps_to_auth_error() -> None:
+    """Rejected /tokenLogin responses (code 400) trigger reauthentication."""
+    api = EveccaApi(
+        FakeSession({"success": False, "code": 400, "msg": "用户登录失败"})
+    )
+
+    with pytest.raises(EveccaAuthError, match="用户登录失败"):
+        asyncio.run(api.async_token_login("expired-token", 12345, "hardware-id"))
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "code", "msg"),
+    [
+        (
+            "async_password_login",
+            ("13800000000", "wrong", "hw"),
+            4003,
+            "账号或密码错误",
+        ),
+        ("async_code_login", ("13800000000", 123456, "hw"), 4002, "短信验证码错误"),
+        ("async_send_login_code", ("13800000000", "hw"), 4005, "该号码没有注册"),
+    ],
+)
+def test_login_endpoints_map_credential_errors_to_auth_error(
+    method: str,
+    args: tuple[Any, ...],
+    code: int,
+    msg: str,
+) -> None:
+    """Credential rejection codes on login endpoints raise EveccaAuthError."""
+    api = EveccaApi(FakeSession({"success": False, "code": code, "msg": msg}))
+
+    with pytest.raises(EveccaAuthError, match=msg):
+        asyncio.run(getattr(api, method)(*args))
+
+
 def test_domain_error_keeps_code() -> None:
     """Other API errors keep the EVECCA error code."""
     with pytest.raises(EveccaApiError, match="设备忙") as err:
         EveccaApi._result({"success": False, "code": 4203, "msg": "设备忙"})
     assert err.value.code == 4203
+
+
+def test_non_login_code_400_remains_api_error() -> None:
+    """Code 400 outside login endpoints stays an EveccaApiError."""
+    api = EveccaApi(FakeSession({"success": False, "code": 400, "msg": "参数错误"}))
+    auth = SimpleNamespace(token="token-value", user_id=12345)
+
+    with pytest.raises(EveccaApiError, match="参数错误") as err:
+        asyncio.run(api.async_action(auth, 1, 2, 3))
+    assert err.value.code == 400
